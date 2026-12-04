@@ -26,6 +26,11 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     steps:
+      - name: Legion Runner (egress audit + eBPF)
+        uses: Wraith-security/Legion_runner@ec9a47873e01e2f8c778de056e5ede6bfb3a51af # v1.2.3
+        with:
+          egress-policy: audit
+          ebpf: auto
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
