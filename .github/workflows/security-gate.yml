@@ -21,8 +21,8 @@ name: Security gate
 
 on:
   schedule:
-    # Mondays 07:00 UTC, an hour after the dependabot runs in
-    # .github/dependabot.yml, so a digest PR already exists to attach evidence to.
+    # Mondays 07:00 UTC, three hours after the dependabot runs in
+    # .github/dependabot.yml, so any actions bump has already landed.
     - cron: '0 7 * * 1'
   workflow_dispatch:
 
@@ -297,9 +297,30 @@ jobs:
           # --head because the branch has no upstream set. No --label: the repo
           # has no "dependencies" or "docker" labels, and a missing label makes
           # gh refuse the whole PR, which is how the 2026-10-05 run failed.
-          gh pr create --head "$BRANCH" --base main \
-                       --title "chore: bump base image digest" \
-                       --body-file body.md
+          # Every run from 2026-10-26 to 2026-11-16 pushed its branch and then
+          # died here with "GitHub Actions is not permitted to create or approve
+          # pull requests". That is a repository setting, not a bug in this
+          # script, so say exactly what to flip and leave a one-click link to
+          # open the PR by hand. Still exit 1, so the notify job tells Discord.
+          if ! gh pr create --head "$BRANCH" --base main \
+                            --title "chore: bump base image digest" \
+                            --body-file body.md 2> pr-error.txt; then
+            cat pr-error.txt >&2
+            COMPARE="${GITHUB_SERVER_URL}/${GH_REPO}/compare/main...${BRANCH}?expand=1"
+            if grep -q 'not permitted to create or approve pull requests' pr-error.txt; then
+              echo "::error::GITHUB_TOKEN may not open PRs. Enable Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'. Branch $BRANCH is pushed; open it by hand: $COMPARE"
+            else
+              echo "::error::gh pr create failed. Branch $BRANCH is pushed; open it by hand: $COMPARE"
+            fi
+            {
+              echo "### Base-image bump branch pushed, PR not opened"
+              echo
+              echo "[Open the PR by hand]($COMPARE)"
+              echo
+              cat body.md
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
   notify:
     name: Tell Discord if anything failed
